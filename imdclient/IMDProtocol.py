@@ -50,104 +50,138 @@ class IMDHeaderType(Enum):
     """
 
     IMD_DISCONNECT = 0
-    """Disconnect packet: receiver asks the engine to close the socket.
+    """Disconnect packet
+
+    Receiver asks the engine to close the socket.
 
     See :ref:`disconnect`.
     """
 
     IMD_ENERGIES = 1
-    """Energies packet: optional per-frame IMD energy block from the engine.
+    """Energies packet
+
+    optional per-frame IMD energy block from the engine
 
     See :ref:`energies`.
     """
 
     IMD_FCOORDS = 2
-    """Coordinates packet: optional per-frame atomic positions from the engine.
+    """Coordinates packet
+
+    optional per-frame atomic positions from the engine
 
     See :ref:`coordinates`.
     """
 
     IMD_GO = 3
-    """Go packet: receiver signals it is ready; engine may start sending frames.
+    """Go packet
+
+    Receiver signals it is ready; engine may start sending frames.
 
     See :ref:`go`.
     """
 
     IMD_HANDSHAKE = 4
-    """Handshake packet: engine announces IMD version and native endianness.
+    """Handshake packet
+
+    Engine announces IMD version and native endianness.
 
     See :ref:`handshake`.
     """
 
     IMD_KILL = 5
-    """Kill packet: receiver requests that the engine stop and exit.
+    """Kill packet
+
+    Receiver requests that the engine stop and exit.
 
     See :ref:`kill`.
     """
 
     IMD_MDCOMM = 6
-    """MD communication packet: receiver sends forces to apply to IMD atoms.
+    """MD communication packet
+
+    Receiver sends forces to apply to IMD atoms.
 
     See :ref:`md-communication`.
     """
 
     IMD_PAUSE = 7
-    """Pause packet: receiver requests that the engine pause until resume.
+    """Pause packet
+
+    Receiver requests that the engine pause until resume.
 
     See :ref:`pause`.
     """
 
     IMD_TRATE = 8
-    """Transmission-rate packet: receiver sets the IMD frame spacing.
+    """Transmission-rate packet
+
+    Receiver sets the IMD frame spacing.
 
     See :ref:`transmission-rate`.
     """
 
     IMD_IOERROR = 9
-    """IO error code: not exchanged on the wire; for internal error signaling.
+    """IO error code
+
+    not exchanged on the wire; for internal error signaling
 
     See :ref:`io-error`.
     """
 
     # New in IMD v3
     IMD_SESSIONINFO = 10
-    """Session-info packet (IMDv3): which per-frame data the engine will send.
+    """Session-info packet (IMDv3)
+
+    which per-frame data the engine will send
 
     See :ref:`session-info`.
     """
 
     IMD_RESUME = 11
-    """Resume packet (IMDv3): receiver requests resume after pause.
+    """Resume packet (IMDv3)
+
+    Receiver requests resume after pause.
 
     See :ref:`resume`.
     """
 
     IMD_TIME = 12
-    """Time packet (IMDv3): optional per-frame ``dt``, time, and step.
+    """Time packet (IMDv3)
+
+    optional per-frame dt, time, and step
 
     See :ref:`time`.
     """
 
     IMD_BOX = 13
-    """Box packet (IMDv3): optional per-frame triclinic box vectors.
+    """Box packet (IMDv3)
+
+    optional per-frame triclinic box vectors
 
     See :ref:`box`.
     """
 
     IMD_VELOCITIES = 14
-    """Velocities packet (IMDv3): optional per-frame atomic velocities.
+    """Velocities packet (IMDv3)
+
+    optional per-frame atomic velocities
 
     See :ref:`velocities`.
     """
 
     IMD_FORCES = 15
-    """Forces packet (IMDv3): optional per-frame atomic forces from the engine.
+    """Forces packet (IMDv3)
+
+    optional per-frame atomic forces from the engine
 
     See :ref:`forces`.
     """
 
     IMD_WAIT = 16
-    """Wait packet (IMDv3): receiver sets blocking vs non-blocking wait behavior.
+    """Wait packet (IMDv3)
+
+    Receiver sets blocking vs non-blocking wait behavior.
 
     See :ref:`wait`.
     """
