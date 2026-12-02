@@ -1,10 +1,13 @@
+.. _`usage_v3`:
+
 Streaming trajectories from a simulation engine with IMDv3
 ==========================================================
 
-.. note::
+An MD engine that implements the :ref:`imdv3_protocol` provides all information needed to analyze trajectories while they are being produced.
+:mod:`imdclient` is primarily geared towards streaming analysis with IMDv3 as described here.
 
-   For the legacy **IMDv2** protocol (separate engine keywords and
-   limitations), see :doc:`usage_v2`.
+However, not all MD engines have implemented IMDv3 whereas many contain the  legacy **IMDv2** protocol.
+:mod:`imdclient` can also be used with IMDv2 streams as described in :ref:`usage_v2` but MD engine keywords differ and analysis is severely limited.
 
 Configuring the simulation engine for IMDv3
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

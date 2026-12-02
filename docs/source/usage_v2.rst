@@ -1,3 +1,5 @@
+.. _`usage_v2`:
+
 Streaming trajectories with legacy IMDv2
 ========================================
 
@@ -6,7 +8,7 @@ NAMD, GROMACS, and LAMMPS. :class:`~imdclient.IMDClient.IMDClient` can
 connect to an IMDv2 simulation and read coordinate (and optionally
 energy) streams over TCP.
 
-For new projects, :doc:`usage` (IMDv3) is recommended: it has a
+For new projects, :ref:`usage_v3` (IMDv3) is recommended: it has a
 published specification, consistent units, and richer per-frame data
 (time, box, velocities, forces). Use IMDv2 when your simulation is
 already set up for the older protocol or your engine build only
