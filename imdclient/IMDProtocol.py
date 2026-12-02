@@ -168,7 +168,7 @@ def parse_energy_bytes(data, endianness):
     -------
     dict
         Keys ``step``, ``temperature``, ``total_energy``,
-        ``potential_energy``, ``van_der_walls_energy``, ``coulomb_energy``,
+        ``potential_energy``, ``van_der_waals_energy``, ``coulomb_energy``,
         ``bonds_energy``, ``angles_energy``, ``dihedrals_energy``,
         ``improper_dihedrals_energy``. Same keys as
         :attr:`imdclient.IMDClient.IMDFrame.energies`.
@@ -210,7 +210,7 @@ def create_energy_bytes(
         Integration step (``int32``).
     temperature : float
         Absolute temperature (``float32``).
-    total_energy, potential_energy, van_der_walls_energy, coulomb_energy, bonds_energy, angles_energy, dihedrals_energy, improper_dihedrals_energy : float
+    total_energy, potential_energy, van_der_waals_energy, coulomb_energy, bonds_energy, angles_energy, dihedrals_energy, improper_dihedrals_energy : float
         Remaining energy-block ``float32`` terms (same names as
         :func:`parse_energy_bytes`).
     endianness : str
