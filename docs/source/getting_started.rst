@@ -25,17 +25,15 @@ Building from Source
 
 We highly recommend using virtual environments to source-build IMDClient. If possible, we recommend that you use `mamba <https://mamba.readthedocs.io/en/latest/>`_ as your package manager through `miniforge <https://github.com/conda-forge/miniforge>`_.
 
-Getting the sources
--------------------
+Obtaining source code
+---------------------
 
-Source code is stored in the git repository https://github.com/Becksteinlab/imdclient
+The source code can be obtained from the GitHub repository at https://github.com/Becksteinlab/imdclient.
 
-Obtain the sources with
+Clone the repository and change into the directory for building:
 
     git clone https://github.com/Becksteinlab/imdclient.git
-
-The checked out sources will reside in the directory ``imdclient``.    
-
+    cd imdclient
 Source build with mamba
 -----------------------
 
@@ -48,12 +46,12 @@ Create and activate a new environment::
 
 (Recommended) Install all dependencies using the provided environment YAML files for a clean and reproducible environment::
 
-    mamba env update --name imdclient --file ./imdclient/devtools/conda-envs/test_env.yaml
-    mamba env update --name imdclient --file ./imdclient/docs/requirements.yaml
+    mamba env update --name imdclient --file devtools/conda-envs/test_env.yaml
+    mamba env update --name imdclient --file docs/requirements.yaml
 
 Build this package from source::
 
-    pip install -e ./imdclient
+    pip install -e .
 
 Source build with pip
 ---------------------
@@ -65,7 +63,7 @@ Source build with pip
 
 Install imdclient from source::
 
-    pip install <path/to/repo>
+    pip install .
 
 Development environment installation
 ------------------------------------
@@ -73,12 +71,12 @@ For development or documentation builds, use the following commands after activa
 
 To install development and documentation dependencies::
 
-    pip install -e ./imdclient[doc,test]
+    pip install -e ".[doc,test]"
 
 To update the development dependencies using mamba::
 
-    mamba env update --name imdclient --file ./imdclient/devtools/conda-envs/test_env.yaml
+    mamba env update --name imdclient --file devtools/conda-envs/test_env.yaml
 
 Or to update the documentation building dependencies::
 
-    mamba env update --name imdclient --file ./imdclient/docs/requirements.yaml
+    mamba env update --name imdclient --file docs/requirements.yaml

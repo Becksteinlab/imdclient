@@ -19,14 +19,14 @@ exchange trajectory data without requiring slow disk storage, and online
 learning workflows.
 
 The package supports the legacy IMDv2 protocol and the new IMDv3 protocol,
-enabling seamless integration between its API with simulation engines such as
+enabling seamless integration of its API with simulation engines such as
 NAMD_, LAMMPS_, and GROMACS_. Users can leverage this library to build
 applications that interact with the IMD system efficiently, e.g., MDAnalysis_
 uses *imdclient* to work directly with IMD streams.
 
 **IMDv3** has been standardized across supported simulation engines with regard to
-transmitted data and is processed in *imdclient* to provide consistent `units
-<protocol_v3.html#units>`_; see `IMDv3 Protocol <protocol_v3.html>`_ for more
+transmitted data and is processed in *imdclient* to provide consistent
+:ref:`units <units>`; see the :doc:`IMDv3 protocol <protocol_v3>` for more
 details. *imdclient* also supports the legacy protocol version **IMDv2** for MD
 engines that have not yet incorporated changes for IMDv3, even though the
 protocol imposes severe limitations on trajectory analysis.
@@ -58,6 +58,6 @@ currently not supported (see `issue GH-45`_).
 .. _LAMMPS: https://www.lammps.org/
 .. _GROMACS: https://www.gromacs.org
 .. _MDAnalysis: https://www.mdanalysis.org
-.. _`issue GH-45`: https://github.com/Becksteinlab/imdclient/issues/45 
+.. _`issue GH-45`: https://github.com/Becksteinlab/imdclient/issues/45
 .. _mdadash: https://mdadash.readthedocs.io
 .. _IMDReader: https://docs.mdanalysis.org/stable/documentation_pages/coordinates/IMD.html
