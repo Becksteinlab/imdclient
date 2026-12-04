@@ -118,4 +118,6 @@ Copyright (c) 2024-2025, imdclient [AUTHORS](https://github.com/Becksteinlab/imd
 Project based on the 
 [MDAnalysis Cookiecutter](https://github.com/MDAnalysis/cookiecutter-mda) version 0.1.
 
-**If you use IMDClient in your research, please cite [IMDClient](https://github.com/Becksteinlab/imdclient) in your publications.**
+**If you use IMDClient in your research, please cite:**
+
+A. Thirumalaiswamy, L. J. Woods, H. Cho, H. MacDermott-Opeskin, J. Clark, I. Alibay, Y. Zhuang, O. Beckstein, and M. Heyden. Streaming molecular dynamics simulation data for on-the-fly processing and analysis. *Journal of Chemical Theory and Computation* **2026**, *22* (18), 9260–9273. [doi:10.1021/acs.jctc.6c01055](https://doi.org/10.1021/acs.jctc.6c01055)
