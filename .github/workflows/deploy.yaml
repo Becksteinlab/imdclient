@@ -165,7 +165,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # only run on ubuntu because h5py does not build on macos-arm via pip
+        os: [ubuntu-latest]
     needs: [build, deploy-testpypi]
     if: |
       github.repository == 'Becksteinlab/imdclient' &&
@@ -208,7 +209,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # only run on ubuntu because h5py does not build on macos-arm via pip
+        os: [ubuntu-latest]
     needs: [build, deploy-pypi]
     if: |
       github.repository == 'Becksteinlab/imdclient' &&
