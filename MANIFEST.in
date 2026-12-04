@@ -1,6 +1,2 @@
-include LICENSE
-include MANIFEST.in
-include AUTHORS.md CHANGELOG.md CODE_OF_CONDUCT.md README.md
-
-graft imdclient
+include CHANGELOG.md CODE_OF_CONDUCT.md
 global-exclude *.py[cod] __pycache__ *.so

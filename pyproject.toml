@@ -48,12 +48,16 @@ source = "https://github.com/becksteinlab/imdclient"
 documentation = "https://imdclient.readthedocs.io"
 paper = "https://doi.org/10.1021/acs.jctc.6c01055"
 
-[tool.setuptools]
-packages = ["imdclient", "imdclient.data", "imdclient.tests"]
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["imdclient*"]
+namespaces = true
 
-# Installs tests datafiles
 [tool.setuptools.package-data]
-"imdclient" = ["data/*"]
+"imdclient" = [
+  "data/**/*",
+  "tests/docker_testing/**/*",
+]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
