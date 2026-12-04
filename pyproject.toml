@@ -36,6 +36,7 @@ test = [
     "pytest-cov>=3.0",
     "MDAnalysis",
     "MDAnalysisTests",
+    "h5py",
     "docker-py",
 ]
 doc = [
