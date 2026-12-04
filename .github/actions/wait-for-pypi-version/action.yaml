@@ -1,5 +1,9 @@
 name: 'Wait for PyPI version'
-description: 'Wait for a specific package version to become available on PyPI or TestPyPI'
+description: >-
+  Wait for a specific package version to become available on PyPI or TestPyPI
+  and download its wheel. Install the wheel from the path in the "wheel" output
+  instead of from the index, because the CDN may still serve a stale index page
+  to a subsequent pip install.
 inputs:
   repository:
     description: 'PyPI repository type: "pypi" or "testpypi"'
@@ -19,6 +23,11 @@ inputs:
     required: false
     default: '10'
 
+outputs:
+  wheel:
+    description: 'Path to the wheel downloaded from PyPI or TestPyPI'
+    value: ${{ steps.wait.outputs.wheel }}
+
 runs:
   using: composite
   steps:
@@ -28,7 +37,8 @@ runs:
         python -m pip install --upgrade pip
         pip install requests packaging
 
-    - name: Wait for version to be available
+    - name: Wait for version to be available and download wheel
+      id: wait
       shell: python
       env:
         REPOSITORY: ${{ inputs.repository }}
@@ -36,10 +46,15 @@ runs:
         VERSION: ${{ inputs.version }}
         MAX_ATTEMPTS: ${{ inputs.max_attempts }}
         WAIT_SECONDS: ${{ inputs.wait_seconds }}
+        PYTHONUNBUFFERED: "1"
       run: |
         import os
+        import shutil
+        import subprocess
         import sys
+        import tempfile
         import time
+        from pathlib import Path
 
         import requests
         from packaging.version import InvalidVersion, Version
@@ -56,13 +71,14 @@ runs:
         version = os.environ["VERSION"]
         max_attempts = int(os.environ.get("MAX_ATTEMPTS", "30"))
         wait_seconds = int(os.environ.get("WAIT_SECONDS", "10"))
-        CDN_WAIT_SECONDS = 15
 
         if repository == "testpypi":
             api_url = f"https://test.pypi.org/pypi/{package}/json"
+            index_url = "https://test.pypi.org/simple/"
             repo_name = "TestPyPI"
         elif repository == "pypi":
             api_url = f"https://pypi.org/pypi/{package}/json"
+            index_url = "https://pypi.org/simple/"
             repo_name = "PyPI"
         else:
             print(
@@ -71,38 +87,84 @@ runs:
             )
             sys.exit(1)
 
-        for attempt in range(max_attempts):
-            try:
-                r = requests.get(api_url, timeout=10)
-                r.raise_for_status()
-                data = r.json()
-                versions = data.get("releases", {})
-                keys = sorted(versions.keys(), key=version_key)
-                print("Available versions:", keys[-10:])  # Show last 10 versions
-                if version in versions:
-                    print(f"✓ Version {version} is available on {repo_name}")
-                    print(f"Version {version} is now available on {repo_name}")
-                    # the JSON API can update before the simple index used by pip
-                    print(
-                        f"Waiting {CDN_WAIT_SECONDS} seconds for CDNs and caches "
-                        f"to catch up before installing..."
-                    )
-                    time.sleep(CDN_WAIT_SECONDS)
-                    sys.exit(0)
-                print(f"✗ Version {version} is NOT available on {repo_name}")
-            except Exception as e:
-                print(f"Error checking version: {e}")
+        def wait_for_json_api():
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    r = requests.get(api_url, timeout=10)
+                    r.raise_for_status()
+                    versions = r.json().get("releases", {})
+                    keys = sorted(versions.keys(), key=version_key)
+                    print("Available versions:", keys[-10:])  # Show last 10 versions
+                    if versions.get(version):
+                        print(f"✓ Version {version} is listed by the {repo_name} JSON API")
+                        return True
+                    print(f"✗ Version {version} is NOT listed by the {repo_name} JSON API")
+                except Exception as e:
+                    print(f"Error checking version: {e}")
+                print(
+                    f"Attempt {attempt}/{max_attempts}: waiting {wait_seconds} seconds..."
+                )
+                time.sleep(wait_seconds)
+            return False
 
-            current = attempt + 1
+
+        def wait_for_pip_download(dest):
+            # The JSON API can update before the CDN-cached simple index used by
+            # pip, so check with pip itself, bypassing pip's own HTTP cache.
+            # Returns the path of the downloaded wheel or None.
+            cmd = [
+                sys.executable, "-m", "pip", "download",
+                "--no-deps", "--no-cache-dir", "--disable-pip-version-check",
+                "--only-binary", ":all:",
+                "--index-url", index_url,
+                "--dest", str(dest),
+                f"{package}=={version}",
+            ]
+            for attempt in range(1, max_attempts + 1):
+                shutil.rmtree(dest, ignore_errors=True)
+                dest.mkdir(parents=True)
+                r = subprocess.run(cmd, capture_output=True, text=True)
+                wheels = sorted(dest.glob("*.whl"))
+                if r.returncode == 0 and len(wheels) == 1:
+                    print(f"✓ Version {version} downloaded with pip from {index_url}")
+                    return wheels[0]
+                if r.returncode == 0:
+                    print(f"Expected exactly one wheel in {dest}, found {wheels}")
+                else:
+                    print(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else r.stdout)
+                print(
+                    f"Attempt {attempt}/{max_attempts}: pip cannot download "
+                    f"{package}=={version} yet (waiting for CDNs and caches to "
+                    f"catch up), waiting {wait_seconds} seconds..."
+                )
+                time.sleep(wait_seconds)
+            return None
+
+
+        if not wait_for_json_api():
             print(
-                f"Attempt {current}/{max_attempts}: Version {version} not yet available "
-                f"on {repo_name}, waiting {wait_seconds} seconds..."
+                f"ERROR: Version {version} did not appear in the {repo_name} JSON API "
+                f"after {max_attempts} attempts",
+                file=sys.stderr,
             )
-            time.sleep(wait_seconds)
+            sys.exit(1)
 
-        print(
-            f"ERROR: Version {version} did not become available on {repo_name} "
-            f"after {max_attempts} attempts",
-            file=sys.stderr,
+        dest = (
+            Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir()))
+            / "wait-for-pypi-version"
+            / repository
         )
-        sys.exit(1)
+        wheel = wait_for_pip_download(dest)
+        if wheel is None:
+            print(
+                f"ERROR: Version {version} could not be downloaded with pip from "
+                f"{repo_name} after {max_attempts} attempts",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        print(f"Version {version} is now available on {repo_name}")
+        print(f"Downloaded wheel: {wheel}")
+        if "GITHUB_OUTPUT" in os.environ:
+            with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                f.write(f"wheel={wheel}\n")
