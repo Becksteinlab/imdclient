@@ -36,9 +36,12 @@ runs:
         VERSION: ${{ inputs.version }}
         MAX_ATTEMPTS: ${{ inputs.max_attempts }}
         WAIT_SECONDS: ${{ inputs.wait_seconds }}
+        PYTHONUNBUFFERED: "1"
       run: |
         import os
+        import subprocess
         import sys
+        import tempfile
         import time
 
         import requests
@@ -56,13 +59,14 @@ runs:
         version = os.environ["VERSION"]
         max_attempts = int(os.environ.get("MAX_ATTEMPTS", "30"))
         wait_seconds = int(os.environ.get("WAIT_SECONDS", "10"))
-        CDN_WAIT_SECONDS = 15
 
         if repository == "testpypi":
             api_url = f"https://test.pypi.org/pypi/{package}/json"
+            index_url = "https://test.pypi.org/simple/"
             repo_name = "TestPyPI"
         elif repository == "pypi":
             api_url = f"https://pypi.org/pypi/{package}/json"
+            index_url = "https://pypi.org/simple/"
             repo_name = "PyPI"
         else:
             print(
@@ -71,38 +75,68 @@ runs:
             )
             sys.exit(1)
 
-        for attempt in range(max_attempts):
-            try:
-                r = requests.get(api_url, timeout=10)
-                r.raise_for_status()
-                data = r.json()
-                versions = data.get("releases", {})
-                keys = sorted(versions.keys(), key=version_key)
-                print("Available versions:", keys[-10:])  # Show last 10 versions
-                if version in versions:
-                    print(f"✓ Version {version} is available on {repo_name}")
-                    print(f"Version {version} is now available on {repo_name}")
-                    # the JSON API can update before the simple index used by pip
-                    print(
-                        f"Waiting {CDN_WAIT_SECONDS} seconds for CDNs and caches "
-                        f"to catch up before installing..."
+        def wait_for_json_api():
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    r = requests.get(api_url, timeout=10)
+                    r.raise_for_status()
+                    versions = r.json().get("releases", {})
+                    keys = sorted(versions.keys(), key=version_key)
+                    print("Available versions:", keys[-10:])  # Show last 10 versions
+                    if versions.get(version):
+                        print(f"✓ Version {version} is listed by the {repo_name} JSON API")
+                        return True
+                    print(f"✗ Version {version} is NOT listed by the {repo_name} JSON API")
+                except Exception as e:
+                    print(f"Error checking version: {e}")
+                print(
+                    f"Attempt {attempt}/{max_attempts}: waiting {wait_seconds} seconds..."
+                )
+                time.sleep(wait_seconds)
+            return False
+
+
+        def wait_for_pip_download():
+            # The JSON API can update before the CDN-cached simple index used by
+            # pip, so check with pip itself, bypassing pip's own HTTP cache.
+            cmd = [
+                sys.executable, "-m", "pip", "download",
+                "--no-deps", "--no-cache-dir", "--disable-pip-version-check",
+                "--index-url", index_url,
+                f"{package}=={version}",
+            ]
+            for attempt in range(1, max_attempts + 1):
+                with tempfile.TemporaryDirectory() as dest:
+                    r = subprocess.run(
+                        cmd + ["--dest", dest], capture_output=True, text=True
                     )
-                    time.sleep(CDN_WAIT_SECONDS)
-                    sys.exit(0)
-                print(f"✗ Version {version} is NOT available on {repo_name}")
-            except Exception as e:
-                print(f"Error checking version: {e}")
+                if r.returncode == 0:
+                    print(f"✓ Version {version} can be downloaded with pip from {index_url}")
+                    return True
+                print(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else r.stdout)
+                print(
+                    f"Attempt {attempt}/{max_attempts}: pip cannot download "
+                    f"{package}=={version} yet (waiting for CDNs and caches to "
+                    f"catch up), waiting {wait_seconds} seconds..."
+                )
+                time.sleep(wait_seconds)
+            return False
 
-            current = attempt + 1
+
+        if not wait_for_json_api():
             print(
-                f"Attempt {current}/{max_attempts}: Version {version} not yet available "
-                f"on {repo_name}, waiting {wait_seconds} seconds..."
+                f"ERROR: Version {version} did not appear in the {repo_name} JSON API "
+                f"after {max_attempts} attempts",
+                file=sys.stderr,
             )
-            time.sleep(wait_seconds)
+            sys.exit(1)
 
-        print(
-            f"ERROR: Version {version} did not become available on {repo_name} "
-            f"after {max_attempts} attempts",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        if not wait_for_pip_download():
+            print(
+                f"ERROR: Version {version} could not be downloaded with pip from "
+                f"{repo_name} after {max_attempts} attempts",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        print(f"Version {version} is now available on {repo_name}")
