@@ -8,10 +8,10 @@ information needed to analyze trajectories while they are being produced.
 :mod:`imdclient` is primarily geared towards streaming analysis with IMDv3
 as described here.
 
-However, not all MD engines have IMDv3 implementations available as part 
-of their official releases, and some still only support the legacy 
+However, not all MD engines have IMDv3 implementations available as part
+of their official releases, and some still only support the legacy
 **IMDv2** protocol.
-:mod:`imdclient` can also be used with IMDv2 streams as described in :ref:`usage_v2`, 
+:mod:`imdclient` can also be used with IMDv2 streams as described in :ref:`usage_v2`,
 but MD engine keywords differ and analysis is severely limited.
 
 Configuring the simulation engine for IMDv3

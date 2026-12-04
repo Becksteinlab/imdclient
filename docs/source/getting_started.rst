@@ -30,10 +30,12 @@ Obtaining source code
 
 The source code can be obtained from the GitHub repository at https://github.com/Becksteinlab/imdclient.
 
-Clone the repository and change into the directory for building:
+Clone the repository and change into the directory for building::
 
     git clone https://github.com/Becksteinlab/imdclient.git
     cd imdclient
+
+
 Source build with mamba
 -----------------------
 
