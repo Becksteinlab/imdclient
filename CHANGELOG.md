@@ -28,12 +28,17 @@ The rules for this file:
   transmission rate is set in the input deck) (#143, PR #141)
 * Docker integration tests for IMDv2 with GROMACS, LAMMPS, and NAMD compatible
   with imdv2-only builds (#140, PR #141)
+* IMDv2 usage page (``usage_v2``) (PR #141)
+* imdclient logo and theme colors (PR #159)
 
 ### Changed
 * ``continue_after_disconnect`` raises :class:`ValueError` for IMDv2
   connections (IMDv3-only feature) (PR #141)
 * energy key "van_der_walls_energy" now correctly named "van_der_waals_energy"
   (#161)
+* API documentation for :class:`~imdclient.IMDClient.IMDFrame`, IMD
+  packet types, source-install instructions, and some
+  :class:`~imdclient.IMDClient.IMDClient` parameters (PR #162)
 
 ### Fixed
 * NAMD integration tests: convert force DCD reference from kcal/(mol·Å) to
@@ -42,9 +47,6 @@ The rules for this file:
   fail to start (PR #141)
 * `IMDServer.disconnect` call now properly sends EOF to client in all cases (PR
   #149, see also MDAnalysis/mdanalysis#5442)
-
-### Added
-* imdclient logo and theme colors (#159)
 
 ## [v0.2.4] - 2026-07-13
 ### Authors
