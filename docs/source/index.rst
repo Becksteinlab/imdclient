@@ -25,6 +25,13 @@ analysis, avoiding storage of large trajectories.
 *imdclient* also supports the legacy protocol version IMDv2; setup, usage, and
 limitations of the protocol are described under :doc:`usage_v2`.
 
+Citation
+--------
+
+If you use *imdclient* in your research, please cite :cite:p:`imdclient:2026`.
+
+.. bibliography::
+
 .. toctree::
    :maxdepth: 2
    :caption: Contents:

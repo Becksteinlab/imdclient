@@ -12,6 +12,8 @@ Version numbers in IMD are monotonically increasing integers.
 IMDv3, the protocol version described in this document, builds upon IMDv2, which is implemented 
 at the time of writing in NAMD, GROMACS, and LAMMPS-4Feb2025. IMDv2 is itself 
 a modification of the original IMD protocol published in 2001 :cite:p:`IMDv1:2001`.
+The IMDv3 protocol and the :mod:`imdclient` receiver are described in detail in 
+:cite:p:`imdclient:2026`.
 
 .. list-table::
    :widths: 10 30
