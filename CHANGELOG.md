@@ -43,6 +43,8 @@ The rules for this file:
 * API documentation for :class:`~imdclient.IMDClient.IMDFrame`, IMD
   packet types, source-install instructions, and some
   :class:`~imdclient.IMDClient.IMDClient` parameters (PR #162)
+* Tests now also install the h5py package (not installed by the MDAnalysis PyPI
+  package by default but needed to run imdclient tests) (PR #167)
 
 ### Fixed
 * NAMD integration tests: convert force DCD reference from kcal/(mol·Å) to
