@@ -1,5 +1,9 @@
 name: 'Wait for PyPI version'
-description: 'Wait for a specific package version to become available on PyPI or TestPyPI'
+description: >-
+  Wait for a specific package version to become available on PyPI or TestPyPI
+  and download its wheel. Install the wheel from the path in the "wheel" output
+  instead of from the index, because the CDN may still serve a stale index page
+  to a subsequent pip install.
 inputs:
   repository:
     description: 'PyPI repository type: "pypi" or "testpypi"'
@@ -19,6 +23,11 @@ inputs:
     required: false
     default: '10'
 
+outputs:
+  wheel:
+    description: 'Path to the wheel downloaded from PyPI or TestPyPI'
+    value: ${{ steps.wait.outputs.wheel }}
+
 runs:
   using: composite
   steps:
@@ -28,7 +37,8 @@ runs:
         python -m pip install --upgrade pip
         pip install requests packaging
 
-    - name: Wait for version to be available
+    - name: Wait for version to be available and download wheel
+      id: wait
       shell: python
       env:
         REPOSITORY: ${{ inputs.repository }}
@@ -39,10 +49,12 @@ runs:
         PYTHONUNBUFFERED: "1"
       run: |
         import os
+        import shutil
         import subprocess
         import sys
         import tempfile
         import time
+        from pathlib import Path
 
         import requests
         from packaging.version import InvalidVersion, Version
@@ -96,31 +108,37 @@ runs:
             return False
 
 
-        def wait_for_pip_download():
+        def wait_for_pip_download(dest):
             # The JSON API can update before the CDN-cached simple index used by
             # pip, so check with pip itself, bypassing pip's own HTTP cache.
+            # Returns the path of the downloaded wheel or None.
             cmd = [
                 sys.executable, "-m", "pip", "download",
                 "--no-deps", "--no-cache-dir", "--disable-pip-version-check",
+                "--only-binary", ":all:",
                 "--index-url", index_url,
+                "--dest", str(dest),
                 f"{package}=={version}",
             ]
             for attempt in range(1, max_attempts + 1):
-                with tempfile.TemporaryDirectory() as dest:
-                    r = subprocess.run(
-                        cmd + ["--dest", dest], capture_output=True, text=True
-                    )
+                shutil.rmtree(dest, ignore_errors=True)
+                dest.mkdir(parents=True)
+                r = subprocess.run(cmd, capture_output=True, text=True)
+                wheels = sorted(dest.glob("*.whl"))
+                if r.returncode == 0 and len(wheels) == 1:
+                    print(f"✓ Version {version} downloaded with pip from {index_url}")
+                    return wheels[0]
                 if r.returncode == 0:
-                    print(f"✓ Version {version} can be downloaded with pip from {index_url}")
-                    return True
-                print(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else r.stdout)
+                    print(f"Expected exactly one wheel in {dest}, found {wheels}")
+                else:
+                    print(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else r.stdout)
                 print(
                     f"Attempt {attempt}/{max_attempts}: pip cannot download "
                     f"{package}=={version} yet (waiting for CDNs and caches to "
                     f"catch up), waiting {wait_seconds} seconds..."
                 )
                 time.sleep(wait_seconds)
-            return False
+            return None
 
 
         if not wait_for_json_api():
@@ -131,7 +149,13 @@ runs:
             )
             sys.exit(1)
 
-        if not wait_for_pip_download():
+        dest = (
+            Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir()))
+            / "wait-for-pypi-version"
+            / repository
+        )
+        wheel = wait_for_pip_download(dest)
+        if wheel is None:
             print(
                 f"ERROR: Version {version} could not be downloaded with pip from "
                 f"{repo_name} after {max_attempts} attempts",
@@ -140,3 +164,7 @@ runs:
             sys.exit(1)
 
         print(f"Version {version} is now available on {repo_name}")
+        print(f"Downloaded wheel: {wheel}")
+        if "GITHUB_OUTPUT" in os.environ:
+            with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                f.write(f"wheel={wheel}\n")
