@@ -3,7 +3,8 @@
 
 The :mod:`IMDClient` module contains the classes for managing IMD
 connections. A user should only need :class:`IMDClient` and understand the data
-format of :class:`IMDFrame`.
+format of :class:`IMDFrame`. The producer and buffer classes read the socket;
+typical use does not construct them directly.
 
 .. autoclass:: IMDClient
    :members:
@@ -67,18 +68,26 @@ class IMDClient:
         Number of atoms in the simulation
     socket_bufsize : int, (optional)
         Size of the socket buffer in bytes. Default is to use the system
-        default
-    buffer_size : int (optional)    
-        :class:`IMDFrameBuffer` will be filled with as many :class:`IMDFrame`
-        fit in `buffer_size` bytes [``10MB``]    
+        default.
+    multithreaded : bool, optional [``True``]
+        When ``True``, two threads are used. The calling thread and an
+        additional background thread share an :class:`IMDFrameBuffer`. The
+        background thread reads the socket and stores frames in that buffer
+        for later use, and can pause or resume the simulation. When
+        ``False``, only the calling thread is used and no buffer is created.
+        :meth:`get_imdframe` reads each frame directly from the socket, and
+        no pause or resume packet is sent.
+    buffer_size : int, optional
+        :class:`IMDFrameBuffer` will be filled with as many
+        :class:`IMDFrame` objects as fit in `buffer_size` bytes [``10MB``]
     timeout : int, optional
         Timeout for the socket in seconds [``600``]
-    continue_after_disconnect : bool, optional [``None``]    
+    continue_after_disconnect : bool, optional [``None``]
         If True, the client will attempt to change the simulation engine's
         waiting behavior to non-blocking after the client disconnects. If
         False, the client will attempt to change it to blocking. If None, the
         client will not attempt to change the simulation engine's behavior.
-        Only supported for IMDv3; must be ``None`` for IMDv2 connections.    
+        Only supported for IMDv3; must be ``None`` for IMDv2 connections.
     transmission_rate : int, optional [``None``]
         IMD :ref:`transmission rate <transmission-rate>` to send after the go
         packet (for IMDv2 only). The transmission rate is the number of
@@ -1119,13 +1128,17 @@ class IMDFrame:
                 break
             # use frame.time, frame.positions, frame.energies, ...
 
-    .. rubric:: Buffer reuse (multithreaded client)
-    
-    In the default multithreaded mode,
-    frame objects are pooled by :class:`IMDFrameBuffer`. The instance returned
-    by :meth:`~IMDClient.get_imdframe` is valid only until the next call; that
-    call returns the previous frame to the pool, where the producer may
-    overwrite it. Copy any data you need to keep
+    .. rubric:: Frame reuse
+
+    In the default multithreaded mode, frame objects are pooled by
+    :class:`IMDFrameBuffer`. The next :meth:`~IMDClient.get_imdframe` call
+    returns the previous frame to the free slots; do not use it after that.
+    The producer overwrites it only when that slot is needed for new data,
+    after slots that were already free.
+
+    With ``multithreaded=False`` there is no buffer. Each call fills the same
+    :class:`IMDFrame` in place, so the previous contents are gone after the
+    next call. Copy any data you need to keep
     (e.g. ``frame.positions.copy()``).
 
     .. rubric:: Units
