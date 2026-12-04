@@ -42,6 +42,13 @@ currently not supported (see `issue GH-45`_).
      standard trajectories (with some inherent limitations due to streaming)
 
 
+Citation
+--------
+
+If you use *imdclient* in your research, please cite :cite:p:`imdclient:2026`.
+
+.. bibliography::
+
 .. toctree::
    :maxdepth: 2
    :caption: Contents:

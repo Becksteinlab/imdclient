@@ -30,6 +30,9 @@ The rules for this file:
   with imdv2-only builds (#140, PR #141)
 * IMDv2 usage page (``usage_v2``) (PR #141)
 * imdclient logo and theme colors (PR #159)
+* Added citation for the JCTC paper
+  (DOI 10.1021/acs.jctc.6c01055) in ``CITATION.cff``, the README,
+  and the documentation (Issue #154, PR #165)
 
 ### Changed
 * ``continue_after_disconnect`` raises :class:`ValueError` for IMDv2

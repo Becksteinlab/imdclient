@@ -1,0 +1,76 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite the article listed under
+  preferred-citation.
+title: IMDClient
+abstract: >-
+  Python client that receives IMDv2 and IMDv3 streams from molecular
+  dynamics engines such as GROMACS, LAMMPS, and NAMD for on-the-fly
+  processing and analysis.
+type: software
+authors:
+  - given-names: Lawson
+    family-names: Woods
+  - given-names: Heekun
+    family-names: Cho
+  - given-names: Oliver
+    family-names: Beckstein
+    orcid: "https://orcid.org/0000-0003-1340-0831"
+  - given-names: Amruthesh
+    family-names: Thirumalaiswamy
+  - given-names: Jennifer A.
+    family-names: Clark
+    orcid: "https://orcid.org/0000-0003-4897-5651"
+  - given-names: Hugo
+    family-names: MacDermott-Opeskin
+    orcid: "https://orcid.org/0000-0002-7393-7457"
+  - given-names: Matthias
+    family-names: Heyden
+    orcid: "https://orcid.org/0000-0002-7956-5287"
+repository-code: "https://github.com/Becksteinlab/imdclient"
+url: "https://imdclient.readthedocs.io"
+license: MIT
+keywords:
+  - molecular dynamics
+  - interactive molecular dynamics
+  - IMD
+  - streaming
+preferred-citation:
+  type: article
+  title: >-
+    Streaming Molecular Dynamics Simulation Data for On-the-Fly
+    Processing and Analysis
+  authors:
+    - given-names: Amruthesh
+      family-names: Thirumalaiswamy
+    - given-names: Lawson J.
+      family-names: Woods
+    - given-names: Heekun
+      family-names: Cho
+    - given-names: Hugo
+      family-names: MacDermott-Opeskin
+      orcid: "https://orcid.org/0000-0002-7393-7457"
+    - given-names: Jennifer
+      family-names: Clark
+      orcid: "https://orcid.org/0000-0003-4897-5651"
+    - given-names: Irfan
+      family-names: Alibay
+    - given-names: Yuxuan
+      family-names: Zhuang
+    - given-names: Oliver
+      family-names: Beckstein
+      orcid: "https://orcid.org/0000-0003-1340-0831"
+    - given-names: Matthias
+      family-names: Heyden
+      orcid: "https://orcid.org/0000-0002-7956-5287"
+  doi: "10.1021/acs.jctc.6c01055"
+  url: "https://doi.org/10.1021/acs.jctc.6c01055"
+  journal: "Journal of Chemical Theory and Computation"
+  volume: "22"
+  issue: "18"
+  start: 9260
+  end: 9273
+  year: 2026
+  month: 9
+  publisher:
+    name: "American Chemical Society"
