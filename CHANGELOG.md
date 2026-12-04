@@ -21,6 +21,9 @@ The rules for this file:
 @ljwoods2 @amruthesht @orbeckst
 
 ### Added
+* Added citation for the JCTC paper
+  (DOI 10.1021/acs.jctc.6c01055) in ``CITATION.cff``, the README,
+  and the documentation (Issue #154, PR #165)
 * IMDv2 streaming support in :class:`~imdclient.IMDClient.IMDClient`
   (alongside existing IMDv3) (PR #141)
 * ``transmission_rate`` keyword: send ``IMD_TRATE`` after handshake on
