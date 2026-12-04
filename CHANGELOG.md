@@ -16,7 +16,8 @@ The rules for this file:
   * accompany each entry with github issue/PR number (Issue #xyz)
 -------------------------------------------------------------------------------
 -->
-## [v0.3.0] - UNPUBLISHED
+
+## [v0.3.0] - 2026-12-04
 ### Authors
 @ljwoods2 @amruthesht @orbeckst
 
