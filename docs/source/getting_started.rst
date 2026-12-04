@@ -25,6 +25,17 @@ Building from Source
 
 We highly recommend using virtual environments to source-build IMDClient. If possible, we recommend that you use `mamba <https://mamba.readthedocs.io/en/latest/>`_ as your package manager through `miniforge <https://github.com/conda-forge/miniforge>`_.
 
+Obtaining source code
+---------------------
+
+The source code can be obtained from the GitHub repository at https://github.com/Becksteinlab/imdclient.
+
+Clone the repository and change into the directory for building::
+
+    git clone https://github.com/Becksteinlab/imdclient.git
+    cd imdclient
+
+
 Source build with mamba
 -----------------------
 
@@ -42,7 +53,7 @@ Create and activate a new environment::
 
 Build this package from source::
 
-    pip install -e <path/to/repo>
+    pip install -e .
 
 Source build with pip
 ---------------------
@@ -54,7 +65,7 @@ Source build with pip
 
 Install imdclient from source::
 
-    pip install <path/to/repo>
+    pip install .
 
 Development environment installation
 ------------------------------------
@@ -62,7 +73,7 @@ For development or documentation builds, use the following commands after activa
 
 To install development and documentation dependencies::
 
-    pip install -e <path/to/repo>[doc,test]
+    pip install -e ".[doc,test]"
 
 To update the development dependencies using mamba::
 

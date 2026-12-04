@@ -1,10 +1,18 @@
+.. _`usage_v3`:
+
 Streaming trajectories from a simulation engine with IMDv3
 ==========================================================
 
-.. note::
+An MD engine that implements the :ref:`imdv3_protocol` provides all
+information needed to analyze trajectories while they are being produced.
+:mod:`imdclient` is primarily geared towards streaming analysis with IMDv3
+as described here.
 
-   For the legacy **IMDv2** protocol (separate engine keywords and
-   limitations), see :doc:`usage_v2`.
+However, not all MD engines have IMDv3 implementations available as part
+of their official releases, and some still only support the legacy
+**IMDv2** protocol.
+:mod:`imdclient` can also be used with IMDv2 streams as described in :ref:`usage_v2`,
+but MD engine keywords differ and analysis is severely limited.
 
 Configuring the simulation engine for IMDv3
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -124,7 +132,9 @@ Using IMDClient
 ^^^^^^^^^^^^^^^
 
 Once the simulation is ready for a client connection, one can setup
-the client using the :class:`~imdclient.IMDClient` class: ::
+the client using the :class:`~imdclient.IMDClient` class.
+Constructing the client forms the connection and starts the simulation
+by sending :attr:`~imdclient.IMDProtocol.IMDHeaderType.IMD_GO`::
 
     from imdclient.utils import parse_host_port
     from imdclient.IMDClient import IMDClient
@@ -133,9 +143,6 @@ the client using the :class:`~imdclient.IMDClient` class: ::
 
     # `n_atoms` is the number of atoms in the simulation
     # Adjust this value according to your simulation setup
-
-    # This forms the connection and starts the simulation 
-    # by sending the `IMD_GO`
     client = IMDClient(host, port, n_atoms=1000)
 
     # Read trajectory data from the IMDBuffer which stores
