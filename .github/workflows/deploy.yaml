@@ -182,7 +182,7 @@ jobs:
 
       - name: Wait for version and download wheel from TestPyPI
         id: wait
-        uses: ./.github/actions/wait-for-pypi-version
+        uses: Becksteinlab/wait-for-pypi-version@v1
         with:
           repository: testpypi
           package: imdclient
@@ -227,7 +227,7 @@ jobs:
 
       - name: Wait for version and download wheel from PyPI
         id: wait
-        uses: ./.github/actions/wait-for-pypi-version
+        uses: Becksteinlab/wait-for-pypi-version@v1
         with:
           repository: pypi
           package: imdclient

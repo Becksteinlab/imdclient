@@ -227,11 +227,11 @@ jobs:
 
     - name: Install dependencies
       run: |
-        pip install pipx twine
+        pip install build twine
 
     - name: Build package
       run: |
-        python -m pipx run build --sdist
+        python -m build --sdist
 
     - name: Check package build
       run: |
