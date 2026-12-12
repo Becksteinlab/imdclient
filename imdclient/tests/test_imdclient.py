@@ -527,6 +527,38 @@ class TestIMDClientV2(IMDClientTest):
         assert second.energies["step"] == prev_step
         assert_allclose(pos, second.positions)
 
+    @pytest.mark.parametrize("multithreaded", [False, True])
+    def test_reads_energies_after_coordinate_only_frames(
+        self, server_client, universe, imdsinfo, multithreaded
+    ):
+        frame_size = imdframe_memsize(universe.trajectory.n_atoms, imdsinfo)
+        server, client = server_client(
+            multithreaded=multithreaded, buffer_size=2 * frame_size, timeout=2
+        )
+
+        # The first packet arrives after both initial buffer slots were used.
+        # An intervening coordinate-only frame should keep the previous values.
+        energy_steps = [None, None, 2, 2, 4]
+        energy_packets = [False, False, True, False, True]
+        first_energies = None
+        for index, (send_energy, expected_step) in enumerate(
+            zip(energy_packets, energy_steps)
+        ):
+            imdsinfo.energies = send_energy
+            server.send_frame(index)
+            frame = client.get_imdframe()
+            assert_allclose(frame.positions, server.traj[index].positions)
+            if expected_step is None:
+                assert frame.energies is None
+            else:
+                assert frame.energies["step"] == expected_step
+                assert frame.energies["potential_energy"] == expected_step + 3
+            if index == 2:
+                first_energies = frame.energies
+
+        # A new energy packet must not rewrite the previous cached block.
+        assert first_energies["step"] == 2
+
     @pytest.mark.parametrize(
         "packet_type",
         [

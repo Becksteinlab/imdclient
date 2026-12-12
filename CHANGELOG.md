@@ -17,6 +17,11 @@ The rules for this file:
 -------------------------------------------------------------------------------
 -->
 
+## [Unreleased]
+### Fixed
+* Accept IMDv2 energy packets that arrive after coordinate-only frames,
+  without changing the energy block carried by earlier frames.
+
 ## [v0.3.0] - 2026-12-04
 ### Authors
 @ljwoods2 @amruthesht @orbeckst
