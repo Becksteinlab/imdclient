@@ -17,6 +17,14 @@ The rules for this file:
 -------------------------------------------------------------------------------
 -->
 
+## [Unreleased]
+### Authors
+@M4aXim
+
+### Fixed
+* Fix IMDClient startup in terminal IPython when no Jupyter kernel is
+  present (Issue #169, PR #172).
+
 ## [v0.3.0] - 2026-12-04
 ### Authors
 @ljwoods2 @amruthesht @orbeckst

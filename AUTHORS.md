@@ -30,3 +30,6 @@ The rules for this file:
 - Hugo MacDermott-Opeskin <@hmacdope>
 - Matthias Heyden <@HeydenLabASU>
 - GitHub co-pilot <@copilot>
+
+**2026**
+- Max <@M4aXim>
