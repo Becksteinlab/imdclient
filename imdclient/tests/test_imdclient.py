@@ -1,8 +1,11 @@
 """Test for IMDClient functionality"""
 
+import importlib
 import logging
 import sys
 import time
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import MDAnalysis as mda
 from MDAnalysisTests.datafiles import (
@@ -633,3 +636,41 @@ class TestIMDFrameBuffer:
 
         assert isinstance(exc_info.value.__cause__, EOFError)
         assert "Consumer has finished" in str(exc_info.value.__cause__)
+
+
+@pytest.mark.parametrize("shell_kind", ["plain", "terminal", "kernel"])
+def test_cleanup_hooks_only_require_a_kernel_in_jupyter(monkeypatch, shell_kind):
+    module = importlib.import_module("imdclient.IMDClient")
+    kernel = SimpleNamespace()
+    shell = {
+        "plain": None,
+        "terminal": SimpleNamespace(),
+        "kernel": SimpleNamespace(kernel=kernel),
+    }[shell_kind]
+    monkeypatch.setitem(
+        sys.modules, "IPython", SimpleNamespace(get_ipython=lambda: shell)
+    )
+    monkeypatch.setattr(module.IMDClient, "_connect_to_server", Mock())
+    monkeypatch.setattr(
+        module.IMDClient,
+        "_await_IMD_handshake",
+        Mock(return_value=SimpleNamespace(version=2)),
+    )
+    monkeypatch.setattr(module.IMDClient, "_go", Mock())
+    monkeypatch.setattr(module, "IMDFrameBuffer", Mock())
+    producer = Mock()
+    monkeypatch.setattr(module, "IMDProducerV2", Mock(return_value=producer))
+    monkeypatch.setattr(module.signal, "signal", Mock())
+    register = Mock()
+    monkeypatch.setattr(module.atexit, "register", register)
+
+    client = module.IMDClient("localhost", 0, n_atoms=1)
+
+    producer.start.assert_called_once_with()
+    register.assert_called_once_with(client.stop)
+    if shell_kind == "kernel":
+        assert kernel.pre_handler_hook() is None
+        assert kernel.post_handler_hook() is None
+    else:
+        assert not hasattr(kernel, "pre_handler_hook")
+        assert not hasattr(kernel, "post_handler_hook")
