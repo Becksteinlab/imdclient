@@ -207,23 +207,15 @@ class IMDClient:
             # by pre- and post- hooks
             # https://stackoverflow.com/questions/70841648/jupyter-reverts-signal-handler-to-default-when-running-next-cell
             try:
-                import IPython
+                from IPython import get_ipython
             except ImportError:
-                has_ipython = False
+                pass
             else:
-                has_ipython = True
-
-            if has_ipython:
-                try:
-                    from IPython import get_ipython
-
-                    if get_ipython() is not None:
-                        kernel = get_ipython().kernel
-                        kernel.pre_handler_hook = lambda: None
-                        kernel.post_handler_hook = lambda: None
-                        logger.debug("Running in Jupyter")
-                except NameError:
-                    logger.debug("Running in non-jupyter IPython environment")
+                kernel = getattr(get_ipython(), "kernel", None)
+                if kernel is not None:
+                    kernel.pre_handler_hook = lambda: None
+                    kernel.post_handler_hook = lambda: None
+                    logger.debug("Running in Jupyter")
 
             # Final case: error is raised outside of IMDClient code
             logger.debug("Registering atexit")

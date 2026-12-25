@@ -19,11 +19,14 @@ The rules for this file:
 
 ## [Unreleased]
 ### Authors
-@itsaryanchauhan
+@M4aXim @itsaryanchauhan
 
 ### Fixed
+* Fix IMDClient startup in terminal IPython when no Jupyter kernel is
+  present (Issue #169, PR #172).
 * Accept IMDv2 energy packets that arrive after coordinate-only frames
-  without changing the energy block carried by earlier frames (Issue #170).
+  without changing the energy block carried by earlier frames (Issue #170,
+  PR #171).
 
 ## [v0.3.0] - 2026-12-04
 ### Authors

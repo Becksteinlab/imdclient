@@ -33,3 +33,4 @@ The rules for this file:
 
 **2026**
 - Aryan Chauhan <@itsaryanchauhan>
+- Max <@M4aXim>
