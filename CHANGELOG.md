@@ -19,9 +19,12 @@ The rules for this file:
 
 ## [Unreleased]
 ### Authors
-@M4aXim
+@M4aXim @ShuShuKing
 
 ### Fixed
+* Fix hang in IPython and Jupyter when interrupting a live IMD stream with
+  ``CTRL+C`` or kernel interrupt, and restore signal and Jupyter kernel hooks
+  on client shutdown (Issue #173).
 * Fix IMDClient startup in terminal IPython when no Jupyter kernel is
   present (Issue #169, PR #172).
 

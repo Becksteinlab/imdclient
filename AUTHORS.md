@@ -33,3 +33,4 @@ The rules for this file:
 
 **2026**
 - Max <@M4aXim>
+- ShuShuDaWang <@ShuShuKing>
