@@ -700,10 +700,11 @@ class IMDProducerV2(BaseIMDProducer):
         header = self._get_header()
         leading_energies = 0
         while header.type == IMDHeaderType.IMD_ENERGIES and header.length == 1:
-            self._imdsinfo.energies = True
             self._read(self._energies)
-            self._imdf.energies.update(
-                parse_energy_bytes(self._energies, self._imdsinfo.endianness)
+            # A reused frame may have no energies or share the cached block.
+            # Replace it so the new packet never mutates earlier frames.
+            self._imdf.energies = parse_energy_bytes(
+                self._energies, self._imdsinfo.endianness
             )
             self._prev_energies = self._imdf.energies
 

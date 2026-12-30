@@ -32,4 +32,5 @@ The rules for this file:
 - GitHub co-pilot <@copilot>
 
 **2026**
+- Aryan Chauhan <@itsaryanchauhan>
 - Max <@M4aXim>
