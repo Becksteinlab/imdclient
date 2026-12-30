@@ -1,5 +1,7 @@
 name: GH Actions CI
 on:
+  # Allow manual runs on any branch (e.g., for contributors in their own fork)
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -109,7 +111,7 @@ jobs:
         verbose: True
 
   simulation_engine_tests:
-    if: github.repository == 'Becksteinlab/imdclient'
+    # No repository check: this job may also run inside forks
     runs-on: ubuntu-latest
 
     strategy:
@@ -130,6 +132,11 @@ jobs:
       contents: read
       packages: read
 
+    env:
+      # The NAMD image needs a secret that is not available in forks, in PRs
+      # from forks, or in Dependabot PRs: skip NAMD there, run everything else.
+      RUN_ENGINE: ${{ matrix.name != 'namd' || secrets.NAMD_DOCKER_TOKEN != '' }}
+
     steps:
       - uses: actions/checkout@v7
 
@@ -139,7 +146,13 @@ jobs:
           df -h
           ulimit -a
 
+      - name: Note skipped engine
+        if: env.RUN_ENGINE != 'true'
+        run: |
+          echo "::warning::${{ matrix.name }} tests skipped: NAMD_DOCKER_TOKEN is not available"
+
       - name: Log in to the Container registry
+        if: matrix.name == 'namd' && env.RUN_ENGINE == 'true'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -170,15 +183,17 @@ jobs:
           python -m pip install .  --no-deps 
 
       - name: Pull container
+        if: env.RUN_ENGINE == 'true'
         run: |
           docker pull ${{ matrix.image }}
   
       - name: Run simulation engine tests
+        if: env.RUN_ENGINE == 'true'
         run: |
           pytest -v --cov=imdclient --cov-report=xml --color=yes ${{ matrix.script }}
 
       - name: codecov
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && env.RUN_ENGINE == 'true'
         uses: codecov/codecov-action@v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
