@@ -63,35 +63,72 @@ def approximate_timestep_memsize(
     return total_size
 
 
+_POLL_SLICE_SECONDS = 0.1
+
+
 def read_into_buf(sock, buf):
     """Receives len(buf) bytes into buf from the socket sock"""
     view = memoryview(buf)
     total_received = 0
-    while total_received < len(view):
-        try:
-            received = sock.recv_into(view[total_received:])
-            if received == 0:
+    orig_timeout = sock.gettimeout()
+    sliced = (
+        isinstance(orig_timeout, (int, float))
+        and orig_timeout > _POLL_SLICE_SECONDS
+    )
+    deadline = time.monotonic() + orig_timeout if sliced else None
+    try:
+        while total_received < len(view):
+            try:
+                if sliced:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        logger.debug(
+                            "read_into_buf excepting due to read timeout"
+                        )
+                        raise TimeoutError
+                    sock.settimeout(min(_POLL_SLICE_SECONDS, remaining))
+                received = sock.recv_into(view[total_received:])
+                if received == 0:
+                    logger.debug(
+                        "read_into_buf excepting due to server closing "
+                        "connection"
+                    )
+                    raise ConnectionError
+            except TimeoutError:
+                if sliced and time.monotonic() < deadline:
+                    if sock.fileno() < 0:
+                        logger.debug(
+                            "read_into_buf excepting because socket was "
+                            "closed elsewhere"
+                        )
+                        raise OSError
+                    continue
+                logger.debug("read_into_buf excepting due to read timeout")
+                raise TimeoutError
+            except BlockingIOError:
                 logger.debug(
-                    "read_into_buf excepting due to server closing connection"
+                    "read_into_buf excepting because socket timeout is 0 and "
+                    "no bytes are available to read"
                 )
-                raise ConnectionError
-        except TimeoutError:
-            logger.debug("read_into_buf excepting due to read timeout")
-            raise TimeoutError
-        except BlockingIOError:
-            logger.debug(
-                "read_into_buf excepting because socket timeout is 0 and no bytes are available to read"
-            )
-            raise BlockingIOError
-        except OSError:
-            logger.debug(
-                "read_into_buf excepting because socket was closed elsewhere"
-            )
-            raise OSError
-        except Exception as e:
-            logger.debug(f"read_into_buf excepting due to: {e}")
-            raise e
-        total_received += received
+                raise BlockingIOError
+            except OSError:
+                logger.debug(
+                    "read_into_buf excepting because socket was closed "
+                    "elsewhere"
+                )
+                raise OSError
+            except Exception as e:
+                logger.debug(f"read_into_buf excepting due to: {e}")
+                raise e
+            total_received += received
+            if sliced:
+                deadline = time.monotonic() + orig_timeout
+    finally:
+        if sliced and sock.fileno() >= 0:
+            try:
+                sock.settimeout(orig_timeout)
+            except OSError:
+                pass
 
 
 def sock_contains_data(sock, timeout) -> bool:

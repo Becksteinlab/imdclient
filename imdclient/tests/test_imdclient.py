@@ -2,7 +2,10 @@
 
 import importlib
 import logging
+import os
+import signal
 import sys
+import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -706,3 +709,270 @@ def test_cleanup_hooks_only_require_a_kernel_in_jupyter(monkeypatch, shell_kind)
     else:
         assert not hasattr(kernel, "pre_handler_hook")
         assert not hasattr(kernel, "post_handler_hook")
+
+
+class TestIMDClientInterrupts:
+    @pytest.fixture
+    def universe(self):
+        return mda.Universe(COORDINATES_TOPOLOGY, COORDINATES_H5MD)
+
+    @pytest.fixture
+    def imdsinfo(self):
+        return create_default_imdsinfo_v3()
+
+    @pytest.fixture
+    def make_server(self, universe, imdsinfo):
+        servers = []
+
+        def _make_server():
+            server = InThreadIMDServer(universe.trajectory)
+            server.set_imdsessioninfo(imdsinfo)
+            server.handshake_sequence("localhost", first_frame=False)
+            servers.append(server)
+            return server
+
+        yield _make_server
+
+        for server in servers:
+            server.cleanup()
+
+    def test_sigint_interrupts_blocked_stream_and_restores_handlers(
+        self, make_server, universe
+    ):
+        orig_sigint = signal.getsignal(signal.SIGINT)
+        orig_sigterm = signal.getsignal(signal.SIGTERM)
+        server = make_server()
+        client = IMDClient(
+            "localhost", server.port, universe.atoms.n_atoms, timeout=30
+        )
+        server.join_accept_thread()
+        timer = threading.Timer(
+            0.2, lambda: os.kill(os.getpid(), signal.SIGINT)
+        )
+        t0 = time.monotonic()
+        timer.start()
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                client.get_imdframe()
+            elapsed = time.monotonic() - t0
+            assert elapsed < 2.0
+            server.expect_packet(IMDHeaderType.IMD_DISCONNECT)
+            client._producer.join(timeout=2.0)
+            assert not client._producer.is_alive()
+            assert signal.getsignal(signal.SIGINT) == orig_sigint
+            assert signal.getsignal(signal.SIGTERM) == orig_sigterm
+        finally:
+            timer.cancel()
+            client.stop()
+            signal.signal(signal.SIGINT, orig_sigint)
+            signal.signal(signal.SIGTERM, orig_sigterm)
+
+    def test_sigint_interrupts_mdanalysis_streaming_loop(
+        self, make_server, universe
+    ):
+        orig_sigint = signal.getsignal(signal.SIGINT)
+        server = make_server()
+        disconnect_seen = threading.Event()
+
+        def _feed_and_interrupt():
+            server.join_accept_thread()
+            server.send_frames(0, 2)
+            time.sleep(0.2)
+            os.kill(os.getpid(), signal.SIGINT)
+            try:
+                server.expect_packet(IMDHeaderType.IMD_DISCONNECT)
+                disconnect_seen.set()
+            except Exception:
+                pass
+
+        feeder = threading.Thread(target=_feed_and_interrupt, daemon=True)
+        feeder.start()
+        finally_ran = False
+        t0 = time.monotonic()
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                u = mda.Universe(
+                    COORDINATES_TOPOLOGY,
+                    f"imd://localhost:{server.port}",
+                    timeout=30,
+                )
+                try:
+                    for _ts in u.trajectory:
+                        pass
+                finally:
+                    finally_ran = True
+                    u.trajectory.close()
+            assert finally_ran
+            assert time.monotonic() - t0 < 2.0
+            feeder.join(timeout=2.0)
+            assert disconnect_seen.is_set()
+            assert signal.getsignal(signal.SIGINT) == orig_sigint
+        finally:
+            signal.signal(signal.SIGINT, orig_sigint)
+
+    def test_sigint_interrupts_with_queued_frames(self, make_server, universe):
+        orig_sigint = signal.getsignal(signal.SIGINT)
+        server = make_server()
+        client = IMDClient(
+            "localhost", server.port, universe.atoms.n_atoms, timeout=30
+        )
+        server.join_accept_thread()
+        try:
+            server.send_frames(0, 3)
+            deadline = time.monotonic() + 2.0
+            while (
+                client._buf._full_q.qsize() < 3 and time.monotonic() < deadline
+            ):
+                time.sleep(0.01)
+            assert client._buf._full_q.qsize() == 3
+
+            with pytest.raises(KeyboardInterrupt):
+                os.kill(os.getpid(), signal.SIGINT)
+
+            assert client._buf._consumer_finished
+            with pytest.raises(EOFError):
+                client.get_imdframe()
+            assert client._buf._full_q.qsize() == 3
+            server.expect_packet(IMDHeaderType.IMD_DISCONNECT)
+            client._producer.join(timeout=2.0)
+            assert not client._producer.is_alive()
+            assert signal.getsignal(signal.SIGINT) == orig_sigint
+        finally:
+            client.stop()
+            signal.signal(signal.SIGINT, orig_sigint)
+
+    @pytest.mark.parametrize(
+        "lock_attr", ["_empty_imdf_avail", "_full_imdf_avail"]
+    )
+    def test_signal_handler_does_not_deadlock_when_buffer_lock_held(
+        self, make_server, universe, lock_attr
+    ):
+        orig_sigint = signal.getsignal(signal.SIGINT)
+        server = make_server()
+        client = IMDClient(
+            "localhost", server.port, universe.atoms.n_atoms, timeout=30
+        )
+        server.join_accept_thread()
+        try:
+            cond = getattr(client._buf, lock_attr)
+            with cond:
+                with pytest.raises(KeyboardInterrupt):
+                    client.signal_handler(signal.SIGINT, None)
+            server.expect_packet(IMDHeaderType.IMD_DISCONNECT)
+            client._producer.join(timeout=2.0)
+            assert not client._producer.is_alive()
+            assert signal.getsignal(signal.SIGINT) == orig_sigint
+        finally:
+            client.stop()
+            signal.signal(signal.SIGINT, orig_sigint)
+
+    def test_sigint_unblocks_paused_producer_in_wait_for_space(
+        self, make_server, universe, imdsinfo
+    ):
+        orig_sigint = signal.getsignal(signal.SIGINT)
+        buffer_size = imdframe_memsize(universe.atoms.n_atoms, imdsinfo) * 2
+        server = make_server()
+        client = IMDClient(
+            "localhost",
+            server.port,
+            universe.atoms.n_atoms,
+            buffer_size=buffer_size,
+            timeout=30,
+        )
+        server.join_accept_thread()
+        try:
+            server.send_frames(0, 2)
+            server.expect_packet(IMDHeaderType.IMD_PAUSE)
+            with pytest.raises(KeyboardInterrupt):
+                os.kill(os.getpid(), signal.SIGINT)
+            server.expect_packet(IMDHeaderType.IMD_DISCONNECT)
+            client._producer.join(timeout=2.0)
+            assert not client._producer.is_alive()
+        finally:
+            client.stop()
+            signal.signal(signal.SIGINT, orig_sigint)
+
+    @pytest.mark.parametrize("shutdown_mode", ["stop", "sigint", "eof"])
+    def test_jupyter_hooks_preserved_across_cells_and_restored(
+        self, monkeypatch, make_server, universe, shutdown_mode
+    ):
+        orig_sigint = signal.getsignal(signal.SIGINT)
+        orig_sigterm = signal.getsignal(signal.SIGTERM)
+        saved = {}
+
+        def orig_pre():
+            saved["handler"] = signal.signal(
+                signal.SIGINT, signal.default_int_handler
+            )
+
+        def orig_post():
+            signal.signal(signal.SIGINT, saved["handler"])
+
+        kernel = SimpleNamespace(
+            pre_handler_hook=orig_pre,
+            post_handler_hook=orig_post,
+        )
+        monkeypatch.setitem(
+            sys.modules,
+            "IPython",
+            SimpleNamespace(get_ipython=lambda: SimpleNamespace(kernel=kernel)),
+        )
+        server = make_server()
+        try:
+            # Cell 1 creates client
+            kernel.pre_handler_hook()
+            client = IMDClient(
+                "localhost", server.port, universe.atoms.n_atoms, timeout=30
+            )
+            server.join_accept_thread()
+            kernel.post_handler_hook()
+
+            # Cell 2 runs pre_handler_hook: client handler remains active
+            kernel.pre_handler_hook()
+            assert signal.getsignal(signal.SIGINT) == client.signal_handler
+            kernel.post_handler_hook()
+
+            if shutdown_mode == "stop":
+                client.stop()
+            elif shutdown_mode == "sigint":
+                kernel.pre_handler_hook()
+                with pytest.raises(KeyboardInterrupt):
+                    os.kill(os.getpid(), signal.SIGINT)
+                kernel.post_handler_hook()
+            else:
+                server.disconnect()
+                with pytest.raises(EOFError):
+                    client.get_imdframe()
+
+            assert kernel.pre_handler_hook is orig_pre
+            assert kernel.post_handler_hook is orig_post
+            assert signal.getsignal(signal.SIGINT) == orig_sigint
+            assert signal.getsignal(signal.SIGTERM) == orig_sigterm
+        finally:
+            signal.signal(signal.SIGINT, orig_sigint)
+            signal.signal(signal.SIGTERM, orig_sigterm)
+
+    def test_multithreaded_client_in_worker_thread(self, make_server, universe):
+        server = make_server()
+        errors = []
+
+        def _worker():
+            try:
+                client = IMDClient(
+                    "localhost",
+                    server.port,
+                    universe.atoms.n_atoms,
+                    timeout=10,
+                )
+                server.join_accept_thread()
+                server.send_frame(0)
+                client.get_imdframe()
+                client.stop()
+            except Exception as exc:
+                errors.append(exc)
+
+        thread = threading.Thread(target=_worker)
+        thread.start()
+        thread.join(timeout=5.0)
+        assert not thread.is_alive()
+        assert errors == []

@@ -38,6 +38,7 @@ import queue
 import time
 import numpy as np
 from typing import Union, Dict
+import os
 import signal
 import atexit
 
@@ -140,6 +141,18 @@ class IMDClient:
             )
 
         self._stopped = False
+        self._disconnected = False
+        self._signals_installed = False
+        self._prev_sigint_handler = None
+        self._prev_sigterm_handler = None
+        self._jupyter_kernel = None
+        self._has_orig_pre_handler_hook = False
+        self._has_orig_post_handler_hook = False
+        self._orig_pre_handler_hook = None
+        self._orig_post_handler_hook = None
+        self._pre_handler_hook = None
+        self._post_handler_hook = None
+        self._atexit_registered = False
         self._conn = self._connect_to_server(host, port, socket_bufsize)
         self._imdsinfo = self._await_IMD_handshake()
         self._multithreaded = multithreaded
@@ -198,40 +211,143 @@ class IMDClient:
                 )
 
         if self._multithreaded:
-            # Disconnect MUST occur. This covers typical cases (Python, IPython interpreter)
+            self._install_cleanup_hooks()
+            self._producer.start()
+
+    def _install_cleanup_hooks(self):
+        # Disconnect MUST occur. This covers typical cases (Python, IPython)
+        # when constructed on the main thread.
+        if threading.current_thread() is threading.main_thread():
+            self._prev_sigint_handler = signal.getsignal(signal.SIGINT)
+            self._prev_sigterm_handler = signal.getsignal(signal.SIGTERM)
             signal.signal(signal.SIGINT, self.signal_handler)
             signal.signal(signal.SIGTERM, self.signal_handler)
+            self._signals_installed = True
 
-            # Disconnect and socket shutdown MUST occur. This covers Jupyter use
-            # since in jupyter, the signal handler is reset to the default
-            # by pre- and post- hooks
-            # https://stackoverflow.com/questions/70841648/jupyter-reverts-signal-handler-to-default-when-running-next-cell
-            try:
-                from IPython import get_ipython
-            except ImportError:
-                pass
-            else:
-                kernel = getattr(get_ipython(), "kernel", None)
-                if kernel is not None:
-                    kernel.pre_handler_hook = lambda: None
-                    kernel.post_handler_hook = lambda: None
-                    logger.debug("Running in Jupyter")
+        # Disconnect and socket shutdown MUST occur. This covers Jupyter use
+        # since in jupyter, the signal handler is reset to the default
+        # by pre- and post- hooks
+        # https://stackoverflow.com/questions/70841648/jupyter-reverts-signal-handler-to-default-when-running-next-cell
+        try:
+            from IPython import get_ipython
+        except ImportError:
+            pass
+        else:
+            kernel = getattr(get_ipython(), "kernel", None)
+            if kernel is not None:
+                self._jupyter_kernel = kernel
+                self._has_orig_pre_handler_hook = hasattr(
+                    kernel, "pre_handler_hook"
+                )
+                self._orig_pre_handler_hook = getattr(
+                    kernel, "pre_handler_hook", None
+                )
+                self._has_orig_post_handler_hook = hasattr(
+                    kernel, "post_handler_hook"
+                )
+                self._orig_post_handler_hook = getattr(
+                    kernel, "post_handler_hook", None
+                )
 
-            # Final case: error is raised outside of IMDClient code
-            logger.debug("Registering atexit")
-            atexit.register(self.stop)
+                def _pre_handler_hook():
+                    if callable(self._orig_pre_handler_hook):
+                        self._orig_pre_handler_hook()
+                    if (
+                        not self._stopped
+                        and threading.current_thread()
+                        is threading.main_thread()
+                    ):
+                        curr = signal.getsignal(signal.SIGINT)
+                        if curr != self.signal_handler:
+                            self._prev_sigint_handler = curr
+                        signal.signal(signal.SIGINT, self.signal_handler)
+                        self._signals_installed = True
+                    return None
 
-            self._producer.start()
+                def _post_handler_hook():
+                    if callable(self._orig_post_handler_hook):
+                        self._orig_post_handler_hook()
+                    return None
+
+                self._pre_handler_hook = _pre_handler_hook
+                self._post_handler_hook = _post_handler_hook
+                kernel.pre_handler_hook = _pre_handler_hook
+                kernel.post_handler_hook = _post_handler_hook
+                logger.debug("Running in Jupyter")
+
+        # Final case: error is raised outside of IMDClient code
+        logger.debug("Registering atexit")
+        atexit.register(self.stop)
+        self._atexit_registered = True
+
+    def _restore_cleanup_hooks(self):
+        if self._jupyter_kernel is not None:
+            kernel = self._jupyter_kernel
+            if getattr(kernel, "pre_handler_hook", None) is (
+                self._pre_handler_hook
+            ):
+                if self._has_orig_pre_handler_hook:
+                    kernel.pre_handler_hook = self._orig_pre_handler_hook
+                else:
+                    delattr(kernel, "pre_handler_hook")
+            if getattr(kernel, "post_handler_hook", None) is (
+                self._post_handler_hook
+            ):
+                if self._has_orig_post_handler_hook:
+                    kernel.post_handler_hook = self._orig_post_handler_hook
+                else:
+                    delattr(kernel, "post_handler_hook")
+            self._jupyter_kernel = None
+
+        if (
+            self._signals_installed
+            and threading.current_thread() is threading.main_thread()
+        ):
+            if (
+                self._prev_sigint_handler is not None
+                and signal.getsignal(signal.SIGINT) == self.signal_handler
+            ):
+                signal.signal(signal.SIGINT, self._prev_sigint_handler)
+            if (
+                self._prev_sigterm_handler is not None
+                and signal.getsignal(signal.SIGTERM) == self.signal_handler
+            ):
+                signal.signal(signal.SIGTERM, self._prev_sigterm_handler)
+            self._signals_installed = False
+
+        if self._atexit_registered:
+            atexit.unregister(self.stop)
+            self._atexit_registered = False
 
     def signal_handler(self, *args, **kwargs):
         """
-        Catch SIGINT to allow clean shutdown on CTRL+C.
+        Catch SIGINT/SIGTERM to allow clean shutdown before propagating.
 
         This also ensures that main thread execution doesn't get stuck
         waiting in ``buf.pop_full_imdframe()``"""
-        logger.debug("Intercepted signal")
-        self.stop()
-        logger.debug("Shutdown success")
+        signum = args[0] if len(args) >= 1 else kwargs.get("signum")
+        frame = args[1] if len(args) >= 2 else kwargs.get("frame")
+        prev_sigint = self._prev_sigint_handler
+        prev_sigterm = self._prev_sigterm_handler
+
+        # Avoid acquiring logging locks inside a signal handler.
+        self._stop(from_signal=True)
+
+        if signum == signal.SIGINT:
+            if callable(prev_sigint) and prev_sigint != self.signal_handler:
+                prev_sigint(signum, frame)
+            elif prev_sigint != signal.SIG_IGN:
+                raise KeyboardInterrupt
+        elif signum == signal.SIGTERM:
+            if callable(prev_sigterm) and prev_sigterm != self.signal_handler:
+                prev_sigterm(signum, frame)
+            elif prev_sigterm != signal.SIG_IGN:
+                if (
+                    threading.current_thread() is threading.main_thread()
+                    and signal.getsignal(signal.SIGTERM) == self.signal_handler
+                ):
+                    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                os.kill(os.getpid(), signal.SIGTERM)
 
     def get_imdframe(self):
         """Method to read the next trajectory frame from the stream.
@@ -262,8 +378,7 @@ class IMDClient:
                 # in this case, consumer is already finished
                 # and doesn't need to be notified
                 logger.debug(f"IMDClient: Multithreaded connection ended")
-                self._disconnect()
-                self._stopped = True
+                self.stop()
 
                 try:
                     error = self._error_queue.get_nowait()
@@ -276,7 +391,7 @@ class IMDClient:
                 return self._producer._get_imdframe()
             except EOFError as e:
                 logger.debug(f"IMDClient: Single-threaded connection ended")
-                self._disconnect()
+                self.stop()
                 raise EOFError from e
 
     def get_imdsessioninfo(self):
@@ -294,13 +409,16 @@ class IMDClient:
         """
         Stop the client and close the connection
         """
-        if self._multithreaded:
-            if not self._stopped:
-                self._stopped = True
-                self._disconnect()
-                self._buf.notify_consumer_finished()
-        else:
-            self._disconnect()
+        self._stop(from_signal=False)
+
+    def _stop(self, *, from_signal=False):
+        if self._stopped:
+            return
+        self._stopped = True
+        if self._multithreaded and self._buf is not None:
+            self._buf.notify_consumer_finished(from_signal=from_signal)
+        self._disconnect(from_signal=from_signal)
+        self._restore_cleanup_hooks()
 
     def _connect_to_server(self, host, port, socket_bufsize):
         """
@@ -435,19 +553,33 @@ class IMDClient:
                 not self._continue_after_disconnect,
             )
 
-    def _disconnect(self):
+    def _disconnect(self, *, from_signal=False):
         # MUST disconnect before stopping execution
         # if simulation already ended, this method will do nothing
+        if self._disconnected:
+            return
+        self._disconnected = True
         try:
+            try:
+                self._conn.settimeout(0.5)
+            except OSError:
+                pass
             disconnect = create_header_bytes(IMDHeaderType.IMD_DISCONNECT, 0)
             self._conn.sendall(disconnect)
-            logger.debug("IMDClient: Disconnected from server")
+            if not from_signal:
+                logger.debug("IMDClient: Disconnected from server")
         except (ConnectionResetError, BrokenPipeError, Exception) as e:
-            logger.debug(
-                f"IMDProducer: Attempted to disconnect but server already terminated the connection: %s",
-                e,
-            )
+            if not from_signal:
+                logger.debug(
+                    "IMDProducer: Attempted to disconnect but server already "
+                    "terminated the connection: %s",
+                    e,
+                )
         finally:
+            try:
+                self._conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
             self._conn.close()
 
     def __enter__(self):
@@ -1014,7 +1146,7 @@ class IMDFrameBuffer:
                     logger.debug(
                         f"IMDProducer: consumer_finished: {self._consumer_finished}"
                     )
-                    self._empty_imdf_avail.wait()
+                    self._empty_imdf_avail.wait(timeout=0.1)
 
             logger.debug(
                 "IMDProducer: Got space in buffer or consumer finished"
@@ -1037,7 +1169,7 @@ class IMDFrameBuffer:
         # If there are no empty frames available, wait for one
         with self._empty_imdf_avail:
             while self._empty_q.qsize() == 0 and not self._consumer_finished:
-                self._empty_imdf_avail.wait()
+                self._empty_imdf_avail.wait(timeout=0.1)
 
         if self._consumer_finished:
             logger.debug("IMDProducer: Noticing consumer finished")
@@ -1054,6 +1186,10 @@ class IMDFrameBuffer:
 
     def pop_full_imdframe(self):
         """Put empty_ts in the empty_q and get the next full timestep"""
+        if self._consumer_finished:
+            logger.debug("IMDFrameBuffer(Consumer): Consumer finished")
+            raise EOFError("Consumer has finished")
+
         # Start timer- one frame of analysis is starting (including removal
         # from buffer)
         self._t1 = self._t2
@@ -1071,8 +1207,16 @@ class IMDFrameBuffer:
             imdf = self._full_q.get()
         else:
             with self._full_imdf_avail:
-                while self._full_q.qsize() == 0 and not self._producer_finished:
-                    self._full_imdf_avail.wait()
+                while (
+                    self._full_q.qsize() == 0
+                    and not self._producer_finished
+                    and not self._consumer_finished
+                ):
+                    self._full_imdf_avail.wait(timeout=0.1)
+
+            if self._consumer_finished:
+                logger.debug("IMDFrameBuffer(Consumer): Consumer finished")
+                raise EOFError("Consumer has finished")
 
             if self._producer_finished and self._full_q.qsize() == 0:
                 logger.debug("IMDFrameBuffer(Consumer): Producer finished")
@@ -1093,13 +1237,20 @@ class IMDFrameBuffer:
     def notify_producer_finished(self):
         self._producer_finished = True
         with self._full_imdf_avail:
-            self._full_imdf_avail.notify()
+            self._full_imdf_avail.notify_all()
 
-    def notify_consumer_finished(self):
+    def notify_consumer_finished(self, *, from_signal=False):
         self._consumer_finished = True
-        with self._empty_imdf_avail:
-            # noop if producer isn't waiting
-            self._empty_imdf_avail.notify()
+        for cond in (self._empty_imdf_avail, self._full_imdf_avail):
+            if from_signal:
+                if cond.acquire(blocking=False):
+                    try:
+                        cond.notify_all()
+                    finally:
+                        cond.release()
+            else:
+                with cond:
+                    cond.notify_all()
 
 
 class IMDFrame:
