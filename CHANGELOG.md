@@ -19,7 +19,7 @@ The rules for this file:
 
 ## [Unreleased]
 ### Authors
-@M4aXim @ShuShuKing
+@M4aXim @itsaryanchauhan @ShuShuKing
 
 ### Fixed
 * Fix hang in IPython and Jupyter when interrupting a live IMD stream with
@@ -27,6 +27,9 @@ The rules for this file:
   on client shutdown (Issue #173).
 * Fix IMDClient startup in terminal IPython when no Jupyter kernel is
   present (Issue #169, PR #172).
+* Accept IMDv2 energy packets that arrive after coordinate-only frames
+  without changing the energy block carried by earlier frames (Issue #170,
+  PR #171).
 
 ## [v0.3.0] - 2026-12-04
 ### Authors
